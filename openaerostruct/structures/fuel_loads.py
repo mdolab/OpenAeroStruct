@@ -1,6 +1,7 @@
 import numpy as np
 
 import openmdao.api as om
+from openaerostruct.structures.beam_element import UNIFORM_LOAD_NODAL_FORCE_FRACTION, UNIFORM_LOAD_NODAL_MOMENT_FRACTION
 from openaerostruct.utils.constants import grav_constant
 
 
@@ -55,10 +56,12 @@ class FuelLoads(om.ExplicitComponent):
         # Assume it's divided evenly based on vols
         z_weights = vols * fuel_weight / sum_vols
 
-        # Assume weight coincides with the elastic axis
-        z_forces_for_each = z_weights / 2.0
+        # Assume weight coincides with the elastic axis, and replace each element's fuel weight, which is uniformly
+        # distributed along it, with the equivalent nodal loads of the beam element (see beam_element). The moments use
+        # the element's length projected onto the global xy plane.
+        z_forces_for_each = z_weights * UNIFORM_LOAD_NODAL_FORCE_FRACTION
         z_moments_for_each = (
-            z_weights * element_lengths / 12.0 * (deltas[:, 0] ** 2 + deltas[:, 1] ** 2) ** 0.5 / element_lengths
+            z_weights * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * (deltas[:, 0] ** 2 + deltas[:, 1] ** 2) ** 0.5
         )
 
         loads = np.zeros((self.ny, 6), dtype=complex)
@@ -67,7 +70,7 @@ class FuelLoads(om.ExplicitComponent):
         loads[:-1, 2] = loads[:-1, 2] - z_forces_for_each
         loads[1:, 2] = loads[1:, 2] - z_forces_for_each
 
-        # Bending moments for consistency
+        # Convert the nodal moments to moments about global x and y
         loads[:-1, 3] = loads[:-1, 3] - z_moments_for_each * deltas[:, 1] / element_lengths
         loads[1:, 3] = loads[1:, 3] + z_moments_for_each * deltas[:, 1] / element_lengths
 

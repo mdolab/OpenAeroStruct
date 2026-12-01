@@ -3,6 +3,7 @@ import numpy as np
 from scipy.sparse import coo_matrix, diags
 
 import openmdao.api as om
+from openaerostruct.structures.beam_element import UNIFORM_LOAD_NODAL_FORCE_FRACTION, UNIFORM_LOAD_NODAL_MOMENT_FRACTION
 from openaerostruct.structures.utils import norm
 from openaerostruct.utils.constants import grav_constant
 
@@ -182,9 +183,11 @@ class StructureWeightLoads(om.ExplicitComponent):
         del0 = deltas[:, 0]
         del1 = deltas[:, 1]
 
-        # Assume weight coincides with the elastic axis
-        z_forces_for_each = struct_weights / 2.0
-        z_moments_for_each = struct_weights / 12.0 * (del0**2 + del1**2) ** 0.5
+        # Assume weight coincides with the elastic axis, and replace each element's weight, which is uniformly
+        # distributed along it, with the equivalent nodal loads of the beam element (see beam_element). The moments use
+        # the element's length projected onto the global xy plane.
+        z_forces_for_each = struct_weights * UNIFORM_LOAD_NODAL_FORCE_FRACTION
+        z_moments_for_each = struct_weights * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * (del0**2 + del1**2) ** 0.5
 
         loads = outputs["struct_weight_loads"]
         loads *= 0  # need to zero it out, since we're accumulating onto it
@@ -196,7 +199,7 @@ class StructureWeightLoads(om.ExplicitComponent):
         loads[:-1, 2] += -z_forces_for_each
         loads[1:, 2] += -z_forces_for_each
 
-        # Bending moments for consistency
+        # Convert the nodal moments to moments about global x and y
         bm3 = z_moments_for_each * del1 / element_lengths
         loads[:-1, 3] += -bm3
         loads[1:, 3] += bm3
@@ -219,13 +222,13 @@ class StructureWeightLoads(om.ExplicitComponent):
         del1 = deltas[:, 1]
 
         # Assume weight coincides with the elastic axis
-        z_moments_for_each = struct_weights / 12.0 * (del0**2 + del1**2) ** 0.5
+        z_moments_for_each = struct_weights * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * (del0**2 + del1**2) ** 0.5
 
-        dzf__dew = 0.5 * inputs["load_factor"][0]
-        dzf__dlf = inputs["element_mass"] / 2.0
+        dzf__dew = UNIFORM_LOAD_NODAL_FORCE_FRACTION * inputs["load_factor"][0]
+        dzf__dlf = inputs["element_mass"] * UNIFORM_LOAD_NODAL_FORCE_FRACTION
 
-        dzm__dew = diags((del0**2 + del1**2) ** 0.5 / 12 * inputs["load_factor"])
-        dzm__dlf = (del0**2 + del1**2) ** 0.5 / 12.0 * inputs["element_mass"]
+        dzm__dew = diags((del0**2 + del1**2) ** 0.5 * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * inputs["load_factor"])
+        dzm__dlf = (del0**2 + del1**2) ** 0.5 * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * inputs["element_mass"]
 
         dbm3__dzm = diags(del1 / element_lengths)
         dbm4__dzm = diags(del0 / element_lengths)
@@ -258,7 +261,7 @@ class StructureWeightLoads(om.ExplicitComponent):
         data = np.hstack((-raw_data, raw_data)).flatten()
         self.del__dnodes.data = data
 
-        dzm_dnodes = diags(struct_weights / 12 * (del0**2 + del1**2) ** -0.5) * (
+        dzm_dnodes = diags(struct_weights * UNIFORM_LOAD_NODAL_MOMENT_FRACTION * (del0**2 + del1**2) ** -0.5) * (
             diags(del0) * self.ddel0__dnodes + diags(del1) * self.ddel1__dnodes
         )
 
