@@ -96,7 +96,7 @@ class TsaiWuWingbox(om.ExplicitComponent):
         disp = inputs["disp"]
         nodes = inputs["nodes"]
         A_enc = inputs["A_enc"]
-        Qy = inputs["Qz"]
+        Qz = inputs["Qz"]
         J = inputs["J"]
         htop = inputs["htop"]
         hbottom = inputs["hbottom"]
@@ -109,6 +109,9 @@ class TsaiWuWingbox(om.ExplicitComponent):
         dtype = type(disp[0, 0])
         T = np.zeros((3, 3), dtype=dtype)
         x_gl = np.array([1, 0, 0], dtype=dtype)
+
+        E = self.E
+        G = self.G
 
         # Define ply stiffness matrix, will use this later to compute ply stress from strain
         Q = np.zeros((3, 3))
@@ -124,6 +127,9 @@ class TsaiWuWingbox(om.ExplicitComponent):
             P1 = nodes[ielem + 1, :]
             L = norm(P1 - P0)
 
+            # Element local frame: x runs along the element from node 0 to node 1. OAS meshes are ordered by
+            # increasing global y, so for a wing without much dihedral, local y points down and local z points
+            # forward (global x points aft).
             x_loc = unit(P1 - P0)
             y_loc = unit(np.cross(x_loc, x_gl))
             z_loc = unit(np.cross(x_loc, y_loc))
@@ -137,37 +143,49 @@ class TsaiWuWingbox(om.ExplicitComponent):
             u1x, u1y, u1z = T.dot(disp[ielem + 1, :3])
             r1x, r1y, r1z = T.dot(disp[ielem + 1, 3:])
 
-            # ==============================================================================
-            # strain equations
-            # ==============================================================================
+            # ==========================================================================================================
+            # Derivatives of the element's displacement field
+            # ==========================================================================================================
+            # Axial displacement and twist vary linearly along the element, so their derivatives are constant.
+            du_dx = (u1x - u0x) / L
+            dthetax_dx = (r1x - r0x) / L
 
-            # this is strain
-            axial_strain = (u1x - u0x) / L
+            # The transverse displacements v (local y) and w (local z) are cubic Hermite polynomials along the
+            # element. They are interpolated from the nodal displacements and slopes, where the slopes come from the
+            # nodal rotations as dv/dx = theta_z and dw/dx = -theta_y (right-handed rotations). These are the same
+            # shape functions that the element stiffness matrix in LocalStiff is built from.
+            # The curvatures are evaluated at node 1 (x = L), which is where the bending strains are computed.
+            d2v_dx2 = (6 * u0y + 2 * r0z * L - 6 * u1y + 4 * r1z * L) / L**2
+            d2w_dx2 = (6 * u0z - 2 * r0y * L - 6 * u1z - 4 * r1y * L) / L**2
+            # The third derivative of a cubic is constant along the element.
+            d3v_dx3 = (12 * u0y + 6 * r0z * L - 12 * u1y + 6 * r1z * L) / L**3
 
-            # this is shear strain due to torsion (note this is gamma_xy or 2*epsilon_xy)
-            torsion_shear_strain = J[ielem] / L * (r1x - r0x) / 2 / spar_thickness[ielem] / A_enc[ielem]
+            # ==========================================================================================================
+            # Laminate strains, positive is tensile
+            # ==========================================================================================================
+            axial_strain = du_dx
 
-            # this is bending strain for the top skin
-            top_bending_strain = 1.0 / (L**2) * (6 * u0y + 2 * r0z * L - 6 * u1y + 4 * r1z * L) * htop[ielem]
+            # Engineering shear strain (gamma_xy = 2 * epsilon_xy) due to torsion. This is the Bredt shear stress
+            # tau = T / (2 t A_enc), with torque T = G * J * dthetax/dx and t the spar thickness, divided by G.
+            # A positive value is a shear flow circulating in the +theta_x direction, which points along -y in the
+            # front spar and +y in the rear spar.
+            torsion_shear_strain = J[ielem] * dthetax_dx / (2 * spar_thickness[ielem] * A_enc[ielem])
 
-            # this is bending strain for the bottom skin
-            bottom_bending_strain = -1.0 / (L**2) * (6 * u0y + 2 * r0z * L - 6 * u1y + 4 * r1z * L) * hbottom[ielem]
+            # Bending strains due to vertical bending: epsilon = -y * d2v/dx2. The top skin is at y = -htop and the
+            # bottom skin at y = +hbottom, because local y points down.
+            top_bending_strain = d2v_dx2 * htop[ielem]
+            bottom_bending_strain = -d2v_dx2 * hbottom[ielem]
 
-            # this is bending strain for the front spar
-            front_bending_strain = -1.0 / (L**2) * (-6 * u0z + 2 * r0y * L + 6 * u1z + 4 * r1y * L) * hfront[ielem]
+            # Bending strains due to in-plane (fore-aft) bending, epsilon = +/- d2w/dx2 * h
+            front_bending_strain = d2w_dx2 * hfront[ielem]
+            rear_bending_strain = -d2w_dx2 * hrear[ielem]
 
-            # this is bending strain for the rear spar
-            rear_bending_strain = 1.0 / (L**2) * (-6 * u0z + 2 * r0y * L + 6 * u1z + 4 * r1y * L) * hrear[ielem]
-
-            # shear strain due to bending (gamma = tau / G, where tau = E * v''' * Qy / (2 * t))
-            vertical_shear_strain = (
-                self.E
-                / self.G
-                / (L**3)
-                * (-12 * u0y - 6 * r0z * L + 12 * u1y - 6 * r1z * L)
-                * Qy[ielem]
-                / (2 * spar_thickness[ielem])
-            )
+            # Engineering shear strain in the spars due to the vertical shear force, gamma = tau / G.
+            # The vertical shear force on the section is V_y = -E * Iz * d3v/dx3 (Euler-Bernoulli beam), and the
+            # shear stress at the neutral axis is tau = V_y * Qz / (Iz * b), where the cut through the neutral axis
+            # passes through both spars so the width is b = 2 * spar_thickness. Iz cancels out, leaving the
+            # expression below. This is the y component, so positive points along +y in both spars.
+            vertical_shear_strain = -E / G * d3v_dx3 * Qz[ielem] / (2 * spar_thickness[ielem])
 
             # The strain combinations for the 4 critical points (see Fig. 4 of Chauhan 2019 OAS wingbox paper)
             # Define the epsilon_elem array for [epsion_x, epsion_y, gamma_tau] for each critical point
