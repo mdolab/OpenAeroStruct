@@ -159,9 +159,10 @@ class TsaiWuWingbox(om.ExplicitComponent):
             # this is bending strain for the rear spar
             rear_bending_strain = 1.0 / (L**2) * (-6 * u0z + 2 * r0y * L + 6 * u1z + 4 * r1y * L) * hrear[ielem]
 
-            # shear strain due to bending
+            # shear strain due to bending (gamma = tau / G, where tau = E * v''' * Qy / (2 * t))
             vertical_shear_strain = (
-                1.0
+                self.E
+                / self.G
                 / (L**3)
                 * (-12 * u0y - 6 * r0z * L + 12 * u1y - 6 * r1z * L)
                 * Qy[ielem]
