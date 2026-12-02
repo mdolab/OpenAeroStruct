@@ -1,5 +1,6 @@
 # Ignore OpenMDAO reports folders
 **/reports/
+**/.openmdao_out
 
 # pre-commit config file that should be manually copied from the mdolab/.github repo.
 .pre-commit-config.yaml
