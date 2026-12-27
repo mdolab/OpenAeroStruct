@@ -75,13 +75,12 @@ class WaveDrag(om.ExplicitComponent):
             MDD = self.ka / avg_cos_sweep - avg_t_over_c / avg_cos_sweep**2 - CL / (10 * avg_cos_sweep**3)
             Mcrit = MDD - (0.1 / 80.0) ** (1.0 / 3.0)
 
+            # This is already a coefficient for the whole surface because it uses area-weighted averages,
+            # so it must not be doubled for symmetric surfaces, unlike sums over the panels.
             if np.real(M) > np.real(Mcrit):
                 outputs["CDw"] = 20 * (M - Mcrit) ** 4
             else:
                 outputs["CDw"] = 0.0
-
-            if self.surface["symmetry"]:
-                outputs["CDw"] *= 2
         else:
             outputs["CDw"] = 0.0
 
@@ -148,11 +147,3 @@ class WaveDrag(om.ExplicitComponent):
                     davgdc, dcdchords
                 ) + dCDwdMDD * dMDDdtoc * np.matmul(dtocdc, dcdchords)
                 partials["CDw", "t_over_c"] = dCDwdMDD * dMDDdtoc * dtocavgdtoc
-
-        if self.surface["symmetry"]:
-            partials["CDw", "CL"][0, :] *= 2
-            partials["CDw", "lengths_spanwise"][0, :] *= 2
-            partials["CDw", "widths"][0, :] *= 2
-            partials["CDw", "Mach_number"][0, :] *= 2
-            partials["CDw", "chords"][0, :] *= 2
-            partials["CDw", "t_over_c"][0, :] *= 2
