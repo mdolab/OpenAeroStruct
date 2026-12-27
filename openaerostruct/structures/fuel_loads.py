@@ -67,11 +67,11 @@ class FuelLoads(om.ExplicitComponent):
         loads[:-1, 2] = loads[:-1, 2] - z_forces_for_each
         loads[1:, 2] = loads[1:, 2] - z_forces_for_each
 
-        # Bending moments for consistency
+        # Bending moments for consistency, with the sign of r x F where r points to the other node and F is along -z
         loads[:-1, 3] = loads[:-1, 3] - z_moments_for_each * deltas[:, 1] / element_lengths
         loads[1:, 3] = loads[1:, 3] + z_moments_for_each * deltas[:, 1] / element_lengths
 
-        loads[:-1, 4] = loads[:-1, 4] - z_moments_for_each * deltas[:, 0] / element_lengths
-        loads[1:, 4] = loads[1:, 4] + z_moments_for_each * deltas[:, 0] / element_lengths
+        loads[:-1, 4] = loads[:-1, 4] + z_moments_for_each * deltas[:, 0] / element_lengths
+        loads[1:, 4] = loads[1:, 4] - z_moments_for_each * deltas[:, 0] / element_lengths
 
         outputs["fuel_weight_loads"] = loads

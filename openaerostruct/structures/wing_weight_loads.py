@@ -196,14 +196,14 @@ class StructureWeightLoads(om.ExplicitComponent):
         loads[:-1, 2] += -z_forces_for_each
         loads[1:, 2] += -z_forces_for_each
 
-        # Bending moments for consistency
+        # Bending moments for consistency, with the sign of r x F where r points to the other node and F is along -z
         bm3 = z_moments_for_each * del1 / element_lengths
         loads[:-1, 3] += -bm3
         loads[1:, 3] += bm3
 
         bm4 = z_moments_for_each * del0 / element_lengths
-        loads[:-1, 4] += -bm4
-        loads[1:, 4] += bm4
+        loads[:-1, 4] += bm4
+        loads[1:, 4] += -bm4
         outputs["struct_weight_loads"] = loads
 
     def compute_partials(self, inputs, J):
@@ -233,7 +233,7 @@ class StructureWeightLoads(om.ExplicitComponent):
         # need to convert to lil to re-order the data to match the original row/col indexing from setup
         dswl__dlf = (
             -self.dswl__dbm3 * dbm3__dzm * coo_matrix(dzm__dlf).T
-            + -self.dswl__dbm4 * dbm4__dzm * coo_matrix(dzm__dlf).T
+            + self.dswl__dbm4 * dbm4__dzm * coo_matrix(dzm__dlf).T
             + self.dswl__dzf * coo_matrix(dzf__dlf).T
         ).tolil()
 
@@ -242,9 +242,7 @@ class StructureWeightLoads(om.ExplicitComponent):
         )
 
         dswl__dew = (
-            -self.dswl__dbm4 * dbm4__dzm * dzm__dew
-            + -self.dswl__dbm3 * dbm3__dzm * dzm__dew
-            + self.dswl__dzf * dzf__dew
+            self.dswl__dbm4 * dbm4__dzm * dzm__dew + -self.dswl__dbm3 * dbm3__dzm * dzm__dew + self.dswl__dzf * dzf__dew
         ).tolil()
 
         data = dswl__dew[self.dswl__dew_pattern.row, self.dswl__dew_pattern.col].toarray().flatten()
@@ -278,6 +276,6 @@ class StructureWeightLoads(om.ExplicitComponent):
         #     the coo column ordering doesn't seem to be deterministic
         #     so I use the original row/col from the pattern as index arrays to
         #     pull the data out in the correct order
-        dswl__dnodes = (self.dswl__dbm3 * dbm3_dnodes + self.dswl__dbm4 * dbm4_dnodes).tolil()
+        dswl__dnodes = (self.dswl__dbm3 * dbm3_dnodes - self.dswl__dbm4 * dbm4_dnodes).tolil()
         data = dswl__dnodes[self.dswl__dnodes_pattern.row, self.dswl__dnodes_pattern.col].toarray().flatten()
         J["struct_weight_loads", "nodes"] = -data
