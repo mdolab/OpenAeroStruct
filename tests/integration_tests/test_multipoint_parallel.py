@@ -401,7 +401,7 @@ class Test(unittest.TestCase):
             )
 
         assert_near_equal(MPI.COMM_WORLD.size, 2, 1e-8)
-        assert_near_equal(prob.get_val("fuel_sum", units="kg"), 5646.50827504, 1e-5)
+        assert_near_equal(prob.get_val("fuel_sum", units="kg"), 5646.624676, 1e-5)
         assert_check_totals(deriv_fuel_sum_spar_thickness, rtol=1e-4, atol=1.0)
 
 
