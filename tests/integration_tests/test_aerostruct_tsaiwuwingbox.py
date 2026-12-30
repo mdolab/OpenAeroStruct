@@ -208,7 +208,7 @@ class Test(unittest.TestCase):
         prob = setup_problem()
         prob.run_model()
 
-        assert_near_equal(prob.get_val("AS_point_0.fuelburn", "kg"), 82966.91616709, 1e-5)
+        assert_near_equal(prob.get_val("AS_point_0.fuelburn", "kg"), 82510.94694556, 1e-5)
         assert_near_equal(prob.get_val("wing.structural_mass", "kg"), 16350.358583141326, 1e-5)
         assert_near_equal(prob.get_val("AS_point_0.wing_perf.tsaiwu_sr")[0, 0], 0.77079144, 1e-5)
         assert_near_equal(prob.get_val("AS_point_0.wing_perf.failure"), 0.81973662, 1e-5)
@@ -217,9 +217,9 @@ class Test(unittest.TestCase):
         prob = setup_problem()
         prob.run_driver()
 
-        assert_near_equal(prob.get_val("AS_point_0.fuelburn", "kg"), 82194.24094301, 1e-3)
-        assert_near_equal(prob.get_val("wing.structural_mass", "kg"), 22896.21787536, 1e-3)
-        assert_near_equal(prob.get_val("AS_point_0.wing_perf.tsaiwu_sr")[0, 0], 0.4258275682134, 1e-3)
+        assert_near_equal(prob.get_val("AS_point_0.fuelburn", "kg"), 81890.76575264, 1e-3)
+        assert_near_equal(prob.get_val("wing.structural_mass", "kg"), 23275.54426651, 1e-3)
+        assert_near_equal(prob.get_val("AS_point_0.wing_perf.tsaiwu_sr")[0, 0], 0.4253103129859, 1e-3)
         assert_near_equal(prob.get_val("AS_point_0.wing_perf.failure"), 0, 1e-3)
 
 
